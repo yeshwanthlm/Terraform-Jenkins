@@ -25,7 +25,7 @@ pipeline {
         stage('Checkout') {
             steps {
                 dir('terraform') {
-                    git url: 'https://github.com/yeshwanthlm/Terraform-Jenkins.git',
+                    git url: 'https://github.com/devopsc91-collab/Terraform-Jenkins-Azure.git',
                         branch: 'main'
                 }
             }
