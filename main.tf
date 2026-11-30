@@ -99,7 +99,7 @@ resource "azurerm_linux_virtual_machine" "vm" {
   name                = "terraform-linux-vm"
   resource_group_name = azurerm_resource_group.rg.name
   location            = azurerm_resource_group.rg.location
-  size                = "Standard_D2alds_v6"
+  size                = "Standard_D2als_v6"
   admin_username       = "azureuser"
 
   # SSH key authentication
