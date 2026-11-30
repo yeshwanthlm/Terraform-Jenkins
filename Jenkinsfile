@@ -1,54 +1,102 @@
+
 pipeline {
+    agent any
 
     parameters {
-        booleanParam(name: 'autoApprove', defaultValue: false, description: 'Automatically run apply after generating plan?')
-    } 
-    environment {
-        AWS_ACCESS_KEY_ID     = credentials('AWS_ACCESS_KEY_ID')
-        AWS_SECRET_ACCESS_KEY = credentials('AWS_SECRET_ACCESS_KEY')
+        booleanParam(
+            name: 'autoApprove',
+            defaultValue: false,
+            description: 'Automatically run Terraform apply after generating the plan?'
+        )
     }
 
-   agent  any
+    environment {
+        ARM_CLIENT_ID       = credentials('AZURE_CLIENT_ID')
+        ARM_CLIENT_SECRET   = credentials('AZURE_CLIENT_SECRET')
+        ARM_TENANT_ID      = credentials('AZURE_TENANT_ID')
+        ARM_SUBSCRIPTION_ID = credentials('AZURE_SUBSCRIPTION_ID')
+
+        // Required when Terraform uses Azure Storage remote backend
+        ARM_ACCESS_KEY      = credentials('AZURE_STORAGE_ACCESS_KEY')
+    }
+
     stages {
-        stage('checkout') {
+
+        stage('Checkout') {
             steps {
-                 script{
-                        dir("terraform")
-                        {
-                            git "https://github.com/yeshwanthlm/Terraform-Jenkins.git"
-                        }
-                    }
+                dir('terraform') {
+                    git url: 'https://github.com/yeshwanthlm/Terraform-Jenkins.git',
+                        branch: 'main'
+                }
+            }
+        }
+
+        stage('Terraform Init') {
+            steps {
+                dir('terraform') {
+                    sh 'terraform init'
+                }
+            }
+        }
+
+        stage('Terraform Plan') {
+            steps {
+                dir('terraform') {
+                    sh 'terraform plan -out=tfplan'
+                    sh 'terraform show -no-color tfplan > tfplan.txt'
+                }
+            }
+        }
+
+        stage('Approval') {
+            when {
+                expression {
+                    return !params.autoApprove
                 }
             }
 
-        stage('Plan') {
             steps {
-                sh 'pwd;cd terraform/ ; terraform init'
-                sh "pwd;cd terraform/ ; terraform plan -out tfplan"
-                sh 'pwd;cd terraform/ ; terraform show -no-color tfplan > tfplan.txt'
+                script {
+                    def plan = readFile('terraform/tfplan.txt')
+
+                    input(
+                        message: 'Do you want to apply the Terraform plan to Azure?',
+                        ok: 'Approve Terraform Apply',
+                        parameters: [
+                            text(
+                                name: 'Plan',
+                                description: 'Review the Terraform plan before approving',
+                                defaultValue: plan
+                            )
+                        ]
+                    )
+                }
             }
         }
-        stage('Approval') {
-           when {
-               not {
-                   equals expected: true, actual: params.autoApprove
-               }
-           }
 
-           steps {
-               script {
-                    def plan = readFile 'terraform/tfplan.txt'
-                    input message: "Do you want to apply the plan?",
-                    parameters: [text(name: 'Plan', description: 'Please review the plan', defaultValue: plan)]
-               }
-           }
-       }
-
-        stage('Apply') {
+        stage('Terraform Apply') {
             steps {
-                sh "pwd;cd terraform/ ; terraform apply -input=false tfplan"
+                dir('terraform') {
+                    sh 'terraform apply -input=false tfplan'
+                }
             }
         }
     }
 
-  }
+    post {
+        success {
+            echo 'Terraform deployment to Azure completed successfully!'
+        }
+
+        failure {
+            echo 'Azure Terraform pipeline failed. Review the Jenkins console logs.'
+        }
+
+        always {
+            archiveArtifacts(
+                artifacts: 'terraform/tfplan.txt',
+                allowEmptyArchive: true
+            )
+        }
+    }
+}
