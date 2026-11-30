@@ -105,7 +105,7 @@ resource "azurerm_linux_virtual_machine" "vm" {
   # SSH key authentication
   admin_ssh_key {
     username   = "azureuser"
-    public_key = file("~/.ssh/id_rsa.pub")
+    public_key = file("/var/lib/jenkins/.ssh/id_rsa.pub")
   }
 
   network_interface_ids = [
